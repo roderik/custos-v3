@@ -1,0 +1,143 @@
+services:
+  chain1:
+    image: ghcr.io/settlemint/btp-anvil-test-node:v7.7.14
+    container_name: chain1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:58545:8545"
+    entrypoint:
+      [
+        "anvil",
+        "--host",
+        "0.0.0.0",
+        "--chain-id",
+        "31337",
+        "--accounts",
+        "1",
+        "--tracing",
+      ]
+    volumes:
+      - chain1:/root/.foundry
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "-X",
+          "POST",
+          "-H",
+          "Content-Type: application/json",
+          "--data",
+          '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}',
+          "http://localhost:8545",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+  chain2:
+    image: ghcr.io/settlemint/btp-anvil-test-node:v7.7.14
+    container_name: chain2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:59545:8545"
+    entrypoint:
+      [
+        "anvil",
+        "--host",
+        "0.0.0.0",
+        "--chain-id",
+        "31338",
+        "--accounts",
+        "1",
+        "--tracing",
+      ]
+    volumes:
+      - chain2:/root/.foundry
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "-X",
+          "POST",
+          "-H",
+          "Content-Type: application/json",
+          "--data",
+          '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}',
+          "http://localhost:8545",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+  db:
+    image: postgres:18.0
+    container_name: db
+    restart: unless-stopped
+    command: ["postgres", "-clisten_addresses=*"]
+    ports:
+      - "127.0.0.1:55432:5432"
+    environment:
+      POSTGRES_USER: custos
+      POSTGRES_PASSWORD: custos
+      POSTGRES_DB: custos
+      PGDATA: "/var/lib/postgresql/18/data"
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=C"
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - db:/var/lib/postgresql/18/data
+    healthcheck:
+      test: [
+          "CMD-SHELL",
+          "if pg_isready -U custos -d custos; then echo 'Postgres health check: SUCCESS';
+          ${POSTGRES_DB:-custos}; then echo 'Postgres health check: SUCCESS';
+          else echo 'Postgres health check: FAILED'; exit 1; fi",
+        ]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+      start_period: 5s
+
+  # LocalStack emulates AWS Secrets Manager and KMS locally
+  aws:
+    image: localstack/localstack:4.10.0
+    container_name: aws
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:54566:4566"
+    environment:
+      SERVICES: secretsmanager,kms
+      DEBUG: 0
+    volumes:
+      - aws:/var/lib/localstack
+      - "/var/run/docker.sock:/var/run/docker.sock"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/code/localstack/.venv/bin/localstack status services --format=json",
+        ]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+      start_period: 5s
+  drizzle-gateway:
+    image: ghcr.io/drizzle-team/gateway:latest
+    container_name: drizzle-gateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:44983:4983"
+    environment:
+      MASTERPASS: settlemint
+      DATABASE_URL_CUSTOS: postgres://custos_app:custos@db:5432/custos
+      STORE_PATH: /app
+    volumes:
+      - drizzle-gateway:/app
+
+volumes:
+  db:
+  aws:
+  drizzle-gateway:
+  chain1:
+  chain2:
